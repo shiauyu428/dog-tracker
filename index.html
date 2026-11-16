@@ -4234,7 +4234,7 @@ function quickCopyYesterday() {
   document.getElementById('copyToDate').value = dateStr;
   document.getElementById('copyDogSelect').value = 'both';
   document.getElementById('copyMealsPreview').style.display = 'none';
-  ['copyFromDate','copyToDate','copyDogSelect'].forEach(id => {
+  ['copyFromDate','copyDogSelect'].forEach(id => {
     document.getElementById(id).onchange = updateCopyPreview;
   });
   updateCopyPreview();
@@ -4253,8 +4253,8 @@ function openCopyMeals() {
   document.getElementById('copyDogSelect').value = 'both';
   document.getElementById('copyMealsPreview').style.display = 'none';
 
-  // Preview on date change
-  ['copyFromDate','copyToDate','copyDogSelect'].forEach(id => {
+  // 只有來源日期和狗狗選擇影響餐別內容，目標日期不觸發重新渲染
+  ['copyFromDate','copyDogSelect'].forEach(id => {
     document.getElementById(id).onchange = updateCopyPreview;
   });
   updateCopyPreview();
