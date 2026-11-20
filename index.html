@@ -553,6 +553,13 @@ input[type=date]{font-family:'DM Mono',monospace;}
           <div class="form-group" id="customHealthWrap" style="display:none">
             <label>自訂類型</label><input type="text" id="customHealthType" placeholder="輸入事件名稱">
           </div>
+          <div class="form-group" id="vomitKcalWrap" style="display:none">
+            <label>估計吐掉熱量（選填）</label>
+            <div style="display:flex;align-items:center;gap:6px">
+              <input type="number" id="healthVomitKcal" min="0" step="1" placeholder="例：50" style="width:100px">
+              <span style="font-size:13px;color:var(--text2)">kcal（會從今日熱量扣除）</span>
+            </div>
+          </div>
           <div class="form-group"><label>詳細描述</label><textarea id="healthNote" rows="2" placeholder="描述狀況、顏色、次數等..."></textarea></div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px">
             <button class="btn btn-primary" onclick="openDetective()">新增健康事件（含偵探分析）</button>
@@ -1741,8 +1748,10 @@ async function renderToday() {
   const dayHealth = allHealth.filter(h => h.dog===currentDog && h.date===dateStr);
 
   // Kcal
-  const totalKcal = dayFood.reduce((s,f) => s+(f.kcal||0), 0);
-  document.getElementById('todayKcal').textContent = Math.round(totalKcal);
+  const foodKcal = dayFood.reduce((s,f) => s+(f.kcal||0), 0);
+  const vomitKcalTotal = dayHealth.filter(h=>h.type==='嘔吐').reduce((s,h)=>s+(h.vomitKcal||0),0);
+  const totalKcal = foodKcal - vomitKcalTotal;
+  document.getElementById('todayKcal').textContent = Math.round(totalKcal) + (vomitKcalTotal > 0 ? ` (嘔吐 -${Math.round(vomitKcalTotal)})` : '');
   document.getElementById('kcalTgt').textContent = kcalTgt ? `目標: ${kcalTgt} kcal` : '目標: 未設定';
   document.getElementById('kcalProg').style.width = kcalTgt ? Math.min(100, Math.round(totalKcal/kcalTgt*100))+'%' : '0%';
 
@@ -2560,6 +2569,8 @@ async function delTrip(id) {
 function toggleCustomHealth() {
   const sel = document.getElementById('healthType');
   document.getElementById('customHealthWrap').style.display = sel.value==='其他（自由輸入）'?'block':'none';
+  document.getElementById('vomitKcalWrap').style.display = sel.value==='嘔吐'?'block':'none';
+  if (sel.value !== '嘔吐') document.getElementById('healthVomitKcal').value = '';
 }
 
 async function openDetective() {
@@ -2867,10 +2878,13 @@ async function saveHealthSimple() {
   const dogOverride = document.getElementById('healthDogOverride')?.value;
   const dog = dogOverride === '-1' ? -1 : currentDog;
   const time = document.getElementById('healthSimpleTime')?.value || '';
-  await dbAdd('health_log', {dog, date, time, type, severity:document.getElementById('healthSev').value, note:document.getElementById('healthNote').value});
+  const vomitKcalVal = document.getElementById('healthVomitKcal')?.value;
+  const vomitKcal = type === '嘔吐' && vomitKcalVal ? parseFloat(vomitKcalVal) : 0;
+  await dbAdd('health_log', {dog, date, time, type, severity:document.getElementById('healthSev').value, note:document.getElementById('healthNote').value, vomitKcal});
   document.getElementById('healthNote').value='';
   if (document.getElementById('healthSimpleTime')) document.getElementById('healthSimpleTime').value = '';
   if (document.getElementById('healthDogOverride')) document.getElementById('healthDogOverride').value = '';
+  if (document.getElementById('healthVomitKcal')) document.getElementById('healthVomitKcal').value = '';
   renderToday();
 }
 
