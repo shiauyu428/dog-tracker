@@ -2218,6 +2218,21 @@ async function saveFoodEntries() {
     entries.push({food:food.name, cat:food.cat||'', grams, kcal:food.kcal_per_g*grams, kcal_per_g:food.kcal_per_g});
   }
 
+  // 檢查重複（同狗、同日期、同食物、同時間）
+  const allFood = await dbAll('food_log');
+  const duplicates = [];
+  for (const dog of dogsToSave) {
+    for (const entry of entries) {
+      if (allFood.some(f => f.dog===dog && f.date===date && f.food===entry.food && f.time===now)) {
+        const dogName = dog===0?'暴龍':'阿肥';
+        duplicates.push(`${dogName}・${entry.food}（${now}）`);
+      }
+    }
+  }
+  if (duplicates.length > 0) {
+    if (!confirm(`⚠️ 以下項目同時間已有紀錄，確定還是要新增？\n\n${duplicates.join('\n')}`)) return;
+  }
+
   // 依選擇的狗分別儲存
   for (const dog of dogsToSave) {
     for (const entry of entries) {
