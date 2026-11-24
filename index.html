@@ -1753,7 +1753,10 @@ async function renderToday() {
   const totalKcal = foodKcal - vomitKcalTotal;
   document.getElementById('todayKcal').textContent = Math.round(totalKcal) + (vomitKcalTotal > 0 ? ` (嘔吐 -${Math.round(vomitKcalTotal)})` : '');
   document.getElementById('kcalTgt').textContent = kcalTgt ? `目標: ${kcalTgt} kcal` : '目標: 未設定';
+  const isOverKcal = kcalTgt > 0 && totalKcal > kcalTgt;
+  document.getElementById('todayKcal').style.color = isOverKcal ? 'var(--danger,#c04a3e)' : '';
   document.getElementById('kcalProg').style.width = kcalTgt ? Math.min(100, Math.round(totalKcal/kcalTgt*100))+'%' : '0%';
+  document.getElementById('kcalProg').style.background = isOverKcal ? 'var(--danger,#c04a3e)' : '';
 
   // Fresh ratio
   const freshKcal = dayFood.filter(f => FRESH_CATS.includes(f.cat)).reduce((s,f) => s+(f.kcal||0), 0);
