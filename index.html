@@ -4533,7 +4533,10 @@ async function buildExportData() {
   const dogVal = document.getElementById('etDogVal')?.value || 'both';
   const dogs = dogVal === 'both' ? [0,1] : [parseInt(dogVal)];
 
-  const allFood = await dbAll('food_log');
+  const [allFood, foodDb] = await Promise.all([dbAll('food_log'), dbAll('food_db')]);
+  const unitMap = {};
+  foodDb.forEach(f => { unitMap[f.name] = f.unit || 'g'; });
+
   const rows = allFood.filter(f =>
     f.date === date &&
     dogs.includes(parseInt(f.dog)) &&
@@ -4541,11 +4544,11 @@ async function buildExportData() {
     (f.time||'00:00') <= to
   );
   rows.sort((a,b) => (a.time||'').localeCompare(b.time||''));
-  return {rows, dogs, dogVal, date, from, to};
+  return {rows, dogs, dogVal, date, from, to, unitMap};
 }
 
 function buildTableHTML(data, inline=false) {
-  const {rows, dogs, dogVal, date, from, to} = data;
+  const {rows, dogs, dogVal, date, from, to, unitMap={}} = data;
   const both = dogVal === 'both';
   const DOG_NAMES = {0:'🦖 暴龍', 1:'🐶 阿肥'};
 
@@ -4557,7 +4560,7 @@ function buildTableHTML(data, inline=false) {
     const t = f.time || '00:00';
     if (!timeGroups[t]) timeGroups[t] = {};
     const dog = parseInt(f.dog);
-    if (!timeGroups[t][f.food]) timeGroups[t][f.food] = {cat: f.cat||'', 0:0, 1:0};
+    if (!timeGroups[t][f.food]) timeGroups[t][f.food] = {cat: f.cat||'', unit: f.unit || unitMap[f.food] || 'g', 0:0, 1:0};
     timeGroups[t][f.food][dog] += f.grams || 0;
   });
 
@@ -4590,13 +4593,14 @@ function buildTableHTML(data, inline=false) {
     html += `<tr class="time-hdr"><td colspan="${both?4:3}">⏰ ${time}</td></tr>`;
     const sortedFoods = Object.entries(foods).sort((a,b) => catRank(a[1].cat) - catRank(b[1].cat));
     for (const [name, vals] of sortedFoods) {
+      const u = vals.unit || 'g';
       if (both) {
-        const r = vals[0] ? vals[0]+'g' : '<span class="dash">—</span>';
-        const a = vals[1] ? vals[1]+'g' : '<span class="dash">—</span>';
+        const r = vals[0] ? vals[0]+u : '<span class="dash">—</span>';
+        const a = vals[1] ? vals[1]+u : '<span class="dash">—</span>';
         html += `<tr><td></td><td>${name}</td><td>${r}</td><td>${a}</td></tr>`;
       } else {
         const g = vals[dogs[0]];
-        html += `<tr><td></td><td>${name}</td><td>${g?g+'g':'<span class="dash">—</span>'}</td></tr>`;
+        html += `<tr><td></td><td>${name}</td><td>${g?g+u:'<span class="dash">—</span>'}</td></tr>`;
       }
     }
   }
