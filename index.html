@@ -1915,7 +1915,7 @@ async function renderToday() {
             ${badge}
           </div>
         </td>
-        <td id="fcat-${f.id}"><span class="tag tag-blue" style="font-size:10px">${f.cat||''}</span></td>
+        <td id="fcat-${f.id}">${catTag(f.cat)}</td>
         <td>
           <input type="number" value="${f.grams}" min="0" step="0.1"
             style="width:64px;padding:3px 6px;border:1px solid var(--border);border-radius:6px;font-size:13px;font-family:'Noto Sans TC',sans-serif;background:var(--surface);color:var(--text)"
@@ -1965,6 +1965,8 @@ async function renderToday() {
 // FOOD
 // ============================================================
 const FOOD_CATS = ['乾糧','溼糧','鮮食','商品化鮮食','凍乾','零食/啃咬','保養品'];
+const CAT_TAG_CLASS = {'乾糧':'tag-amber','溼糧':'tag-blue','鮮食':'tag-green','商品化鮮食':'tag-green','凍乾':'tag-purple','零食/啃咬':'tag-red','保養品':''};
+function catTag(cat, style='') { return `<span class="tag ${CAT_TAG_CLASS[cat]||'tag-blue'}" style="font-size:10px${style?';'+style:''}">${cat||''}</span>`; }
 let _pickerCat = '乾糧';
 
 function openAddFood() {
@@ -2276,7 +2278,7 @@ async function renderFoodLog() {
           }
         }
         const funit = dbF?.unit || f.unit || 'g';
-        return `<tr><td style="font-family:'DM Mono',monospace;font-size:11px">${fmtDateFull(f.date)}</td><td>${f.food}${badge}</td><td><span class="tag tag-blue" style="font-size:10px">${f.cat||''}</span></td><td>${f.grams}${funit}</td><td>${Math.round(f.kcal)} kcal</td><td style="color:var(--text3);font-size:12px">${f.note||''}</td><td><button class="btn btn-danger btn-sm" onclick="delEntry('food_log',${f.id})">刪除</button></td></tr>`;
+        return `<tr><td style="font-family:'DM Mono',monospace;font-size:11px">${fmtDateFull(f.date)}</td><td>${f.food}${badge}</td><td>${catTag(f.cat)}</td><td>${f.grams}${funit}</td><td>${Math.round(f.kcal)} kcal</td><td style="color:var(--text3);font-size:12px">${f.note||''}</td><td><button class="btn btn-danger btn-sm" onclick="delEntry('food_log',${f.id})">刪除</button></td></tr>`;
       }).join('');
 }
 
@@ -3969,7 +3971,7 @@ async function updateFoodEntry(id, field, value, kcalPerG) {
     entry.kcal = food.kcal_per_g * (entry.grams || 0);
     // update category tag inline
     const catEl = document.getElementById('fcat-' + id);
-    if (catEl) catEl.innerHTML = `<span class="tag tag-blue" style="font-size:10px">${food.cat||''}</span>`;
+    if (catEl) catEl.innerHTML = catTag(food.cat);
     // update kcal display
     const kcalEl = document.getElementById('fkcal-' + id);
     if (kcalEl) kcalEl.textContent = Math.round(entry.kcal) + ' kcal';
