@@ -79,6 +79,7 @@ body{font-family:'Noto Sans TC',sans-serif;background:var(--bg);color:var(--text
 .tag-blue{background:var(--blue-l);color:var(--blue);}
 .tag-amber{background:var(--accent-l);color:var(--accent-d);}
 .tag-purple{background:var(--purple-l);color:var(--purple);}
+.tag-gray{background:#e8e6e3;color:#6b6560;}
 
 .sec-title{font-size:12px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.8px;margin-bottom:10px;display:flex;align-items:center;gap:8px;}
 .sec-title::after{content:'';flex:1;height:1px;background:var(--border);}
@@ -1965,7 +1966,7 @@ async function renderToday() {
 // FOOD
 // ============================================================
 const FOOD_CATS = ['乾糧','溼糧','鮮食','商品化鮮食','凍乾','零食/啃咬','保養品'];
-const CAT_TAG_CLASS = {'乾糧':'tag-amber','溼糧':'tag-blue','鮮食':'tag-green','商品化鮮食':'tag-green','凍乾':'tag-purple','零食/啃咬':'tag-red','保養品':''};
+const CAT_TAG_CLASS = {'乾糧':'tag-amber','溼糧':'tag-blue','鮮食':'tag-green','商品化鮮食':'tag-green','凍乾':'tag-purple','零食/啃咬':'tag-red','保養品':'tag-gray'};
 function catTag(cat, style='') { return `<span class="tag ${CAT_TAG_CLASS[cat]||'tag-blue'}" style="font-size:10px${style?';'+style:''}">${cat||''}</span>`; }
 let _pickerCat = '乾糧';
 
