@@ -337,7 +337,7 @@ input[type=date]{font-family:'DM Mono',monospace;}
     </div>
     <div class="content">
       <div class="section" id="todayStatGrid" style="display:grid;grid-template-columns:repeat(7,1fr);gap:12px">
-        <div class="stat"><div class="lbl">今日熱量</div><div><span class="val" id="todayKcal">0</span><span class="unit">kcal</span></div><div class="sub" id="kcalTgt">目標: --</div><div class="prog-wrap"><div class="prog-fill" id="kcalProg" style="width:0%"></div></div></div>
+        <div class="stat"><div class="lbl">今日熱量</div><div><span class="val" id="todayKcal">0</span><span class="unit">kcal</span></div><div class="sub" id="kcalTgt">目標: --</div><div class="prog-wrap"><div class="prog-fill" id="kcalProg" style="width:0%"></div></div><div id="macroBar" style="margin-top:6px;display:none"></div><div id="macroText" style="font-size:11px;color:var(--text3);margin-top:3px;line-height:1.6"></div></div>
         <div class="stat"><div class="lbl">鮮食佔比</div><div><span class="val" id="freshRatio">0</span><span class="unit">%</span></div><div class="sub" id="freshSub">鮮食 0 kcal</div><div class="ratio-bar" id="ratioBar" style="margin-top:8px;height:8px"></div></div>
         <div class="stat"><div class="lbl">零食佔比</div><div><span class="val" id="snackRatio">0</span><span class="unit">%</span></div><div class="sub" id="snackSub">零食 0 kcal</div></div>
         <div class="stat" style="cursor:pointer" onclick="toggleWaterDetail()">
@@ -1303,6 +1303,11 @@ input[type=date]{font-family:'DM Mono',monospace;}
         <div class="form-group"><label>阿肥評分(1-10)</label><input type="number" id="foodDbScoreA" min="1" max="10"></div>
         <div class="form-group"><label>暴龍評分(1-10)</label><input type="number" id="foodDbScoreR" min="1" max="10"></div>
       </div>
+      <div class="form-row">
+        <div class="form-group"><label>蛋白質 % <span style="font-size:11px;color:var(--text3)">（選填，乾物基準）</span></label><input type="number" id="foodDbProtein" min="0" max="100" step="0.1" placeholder="例：28"></div>
+        <div class="form-group"><label>脂肪 %</label><input type="number" id="foodDbFat" min="0" max="100" step="0.1" placeholder="例：15"></div>
+        <div class="form-group"><label>碳水 %</label><input type="number" id="foodDbCarb" min="0" max="100" step="0.1" placeholder="例：40"></div>
+      </div>
       <div class="form-group"><label>備註</label><textarea id="foodDbNote" rows="2"></textarea></div>
       <div class="form-group">
         <label>加入日期 <span style="font-size:11px;color:var(--text3)">（用於 🆕 新食物標示，5天內顯示）</span></label>
@@ -1758,6 +1763,37 @@ async function renderToday() {
   document.getElementById('todayKcal').style.color = isOverKcal ? 'var(--danger,#c04a3e)' : '';
   document.getElementById('kcalProg').style.width = kcalTgt ? Math.min(100, Math.round(totalKcal/kcalTgt*100))+'%' : '0%';
   document.getElementById('kcalProg').style.background = isOverKcal ? 'var(--danger,#c04a3e)' : '';
+
+  // 營養比例估算
+  const allFoodDb = await dbAll('food_db');
+  const dbMap = {}; allFoodDb.forEach(f => { dbMap[f.name] = f; });
+  let totalGrams=0, pGrams=0, fGrams=0, cGrams=0, coveredGrams=0;
+  dayFood.forEach(f => {
+    const g = f.grams || 0; if (!g) return;
+    totalGrams += g;
+    const db = dbMap[f.food];
+    if (db && db.protein_pct != null && db.fat_pct != null && db.carb_pct != null) {
+      pGrams += g * db.protein_pct / 100;
+      fGrams += g * db.fat_pct / 100;
+      cGrams += g * db.carb_pct / 100;
+      coveredGrams += g;
+    }
+  });
+  const macroBar = document.getElementById('macroBar');
+  const macroText = document.getElementById('macroText');
+  if (coveredGrams > 0 && totalGrams > 0) {
+    const pPct = Math.round(pGrams / coveredGrams * 100);
+    const fPct = Math.round(fGrams / coveredGrams * 100);
+    const cPct = Math.round(cGrams / coveredGrams * 100);
+    const partial = coveredGrams < totalGrams * 0.9;
+    macroBar.style.display = 'flex';
+    macroBar.style.cssText = 'display:flex;height:6px;border-radius:3px;overflow:hidden;margin-top:6px';
+    macroBar.innerHTML = `<div style="width:${pPct}%;background:#4a7c59" title="蛋白質"></div><div style="width:${fPct}%;background:#c17f3e" title="脂肪"></div><div style="width:${cPct}%;background:#3a6fa8" title="碳水"></div>`;
+    macroText.innerHTML = `<span style="color:#4a7c59">蛋白 ${pPct}%</span>　<span style="color:#c17f3e">脂肪 ${fPct}%</span>　<span style="color:#3a6fa8">碳水 ${cPct}%</span>${partial?' <span style="color:var(--text3)">(部分估算)</span>':''}`;
+  } else {
+    macroBar.style.display = 'none';
+    macroText.innerHTML = '';
+  }
 
   // Fresh ratio
   const freshKcal = dayFood.filter(f => FRESH_CATS.includes(f.cat)).reduce((s,f) => s+(f.kcal||0), 0);
@@ -3669,7 +3705,7 @@ async function applyTemplateWithDate(id) {
 // ============================================================
 function openAddFoodDb() {
   document.getElementById('foodDbTitle').textContent='新增食物';
-  ['editFoodDbId','foodDbName','foodDbBrand','foodDbKcal','foodDbScoreA','foodDbScoreR','foodDbNote','foodDbUnit'].forEach(id=>document.getElementById(id).value='');
+  ['editFoodDbId','foodDbName','foodDbBrand','foodDbKcal','foodDbScoreA','foodDbScoreR','foodDbNote','foodDbUnit','foodDbProtein','foodDbFat','foodDbCarb'].forEach(id=>document.getElementById(id).value='');
   document.getElementById('foodDbType').value='乾糧';
   document.getElementById('foodDbKcalLabel').textContent='kcal/g';
   document.getElementById('foodDbAddedDate').value = today();
@@ -3742,7 +3778,10 @@ async function saveFoodDb() {
     kcal_per_g:parseFloat(document.getElementById('foodDbKcal').value)||0,
     unit: unitVal || 'g',
     scoreA:document.getElementById('foodDbScoreA').value, scoreR:document.getElementById('foodDbScoreR').value,
-    note:document.getElementById('foodDbNote').value};
+    note:document.getElementById('foodDbNote').value,
+    protein_pct: parseFloat(document.getElementById('foodDbProtein').value)||null,
+    fat_pct: parseFloat(document.getElementById('foodDbFat').value)||null,
+    carb_pct: parseFloat(document.getElementById('foodDbCarb').value)||null};
   if(id){
     // Editing: keep original addedDate, only update if user explicitly changed it
     const all = await dbAll('food_db'); const existing = all.find(x=>x.id===parseInt(id));
@@ -3780,6 +3819,9 @@ async function editFoodDb(id) {
   document.getElementById('foodDbScoreA').value=f.scoreA||'';
   document.getElementById('foodDbScoreR').value=f.scoreR||'';
   document.getElementById('foodDbNote').value=f.note||'';
+  document.getElementById('foodDbProtein').value=f.protein_pct??'';
+  document.getElementById('foodDbFat').value=f.fat_pct??'';
+  document.getElementById('foodDbCarb').value=f.carb_pct??'';
   document.getElementById('foodDbAddedDate').value=f.addedDate||'';
   openModal('modalFoodDb');
 }
