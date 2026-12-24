@@ -3802,7 +3802,7 @@ const NUTRITION_DATA = {
   '成犬 敏感胃腸與皮膚(阿肥的安全食物)': [22.5,15.1,45.9],
   'i/d Low fat 低脂消化': [23.5,6.8,51],
   'VetLife GI wet': [8.2,4,12],
-  "Hill's 處方 i/d 消化": [4.9,2.8,9.6],
+  "Hill's 處方 i/d 消化": [5.2,3.1,9.6],
   'Funky Chunky': [8,1.2,4.7],
   'Royal GI low fat': [8,1.7,13],
   'GO booster 品燉無穀鮮肉': [9.5,2.5,3],
@@ -3830,12 +3830,18 @@ const NUTRITION_DATA = {
   '石斑': [22,2,0]
 };
 
+// 先前的推估值：若仍是這組就更新成新數值
+const OLD_NUTRITION = {"Hill's 處方 i/d 消化": [4.9,2.8,9.6]};
+
 async function importNutrition() {
   const foods = await dbAll('food_db');
   let count = 0;
   for (const f of foods) {
     const n = NUTRITION_DATA[f.name];
-    if (!n || f.protein_pct != null || f.fat_pct != null || f.carb_pct != null) continue;
+    if (!n) continue;
+    const old = OLD_NUTRITION[f.name];
+    const isOld = old && f.protein_pct === old[0] && f.fat_pct === old[1] && f.carb_pct === old[2];
+    if (!isOld && (f.protein_pct != null || f.fat_pct != null || f.carb_pct != null)) continue;
     await dbPut('food_db', {...f, protein_pct:n[0], fat_pct:n[1], carb_pct:n[2]});
     count++;
   }
