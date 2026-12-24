@@ -817,6 +817,7 @@ input[type=date]{font-family:'DM Mono',monospace;}
     <div class="topbar"><h1>食物資料庫</h1>
       <div class="topbar-actions">
         <input type="text" id="foodSearch" placeholder="搜尋食物..." class="btn" style="width:160px" oninput="renderFoodDb()">
+        <button class="btn" onclick="importNutrition()">📥 匯入營養資料</button>
         <button class="btn btn-primary" onclick="openAddFoodDb()">+ 新增食物</button>
       </div>
     </div>
@@ -1304,7 +1305,7 @@ input[type=date]{font-family:'DM Mono',monospace;}
         <div class="form-group"><label>暴龍評分(1-10)</label><input type="number" id="foodDbScoreR" min="1" max="10"></div>
       </div>
       <div class="form-row">
-        <div class="form-group"><label>蛋白質 % <span style="font-size:11px;color:var(--text3)">（選填，乾物基準）</span></label><input type="number" id="foodDbProtein" min="0" max="100" step="0.1" placeholder="例：28"></div>
+        <div class="form-group"><label>蛋白質 % <span style="font-size:11px;color:var(--text3)">（選填，包裝實際值）</span></label><input type="number" id="foodDbProtein" min="0" max="100" step="0.1" placeholder="例：28"></div>
         <div class="form-group"><label>脂肪 %</label><input type="number" id="foodDbFat" min="0" max="100" step="0.1" placeholder="例：15"></div>
         <div class="form-group"><label>碳水 %</label><input type="number" id="foodDbCarb" min="0" max="100" step="0.1" placeholder="例：40"></div>
       </div>
@@ -3769,6 +3770,53 @@ async function getFoodDbMap() {
   return map;
 }
 
+function pctValue(id) {
+  const v = parseFloat(document.getElementById(id).value);
+  return Number.isNaN(v) ? null : v;
+}
+
+// [蛋白質%, 脂肪%, 碳水%]，實際重量基準；來源：食物營養資料庫.md
+const NUTRITION_DATA = {
+  'Adult Dog Recipe': [29,17,29],
+  'Senior': [33,14,28],
+  '鴨肉 (阿肥的安全食物)': [31,17,28],
+  'Pacifica (阿肥的安全全食物)': [35,17,22],
+  'Light & Fit': [33,12,27],
+  'QD-1 腸胃道保健-羊肉茴香': [25,12,44.6],
+  'LD-5 老犬-雞肉石榴': [27,15,36.3],
+  'Farmina 鵪鶉椰子': [23,12,46],
+  '鯡魚椰子': [23,12,45.3],
+  'ND 雞肉芒果': [27,16,37.8],
+  '海洋鱈鮭': [34,16,29.5],
+  'GO 鮭魚 GUT HEALTH': [24,12,42],
+  'Now 鮮肉中型老犬': [25,11,40],
+  'Now 紅肉中型成犬': [24,16,38],
+  '原點 Rawboost 腸胃保健雞肉凍乾': [31,17,30],
+  'Royal LF22 GI low fat': [22,7,52],
+  'VetLife GI': [23,10.5,49],
+  'GO booster 雞鮭': [7.5,2.5,2],
+  "Hill's 青春活力": [20.3,12.4,50.5],
+  'Senior vitality 青春活力(小型/迷你 7+)': [20.2,13.1,50],
+  '成犬7歲以上雞肉、大麥與糙米': [16.8,12.3,52.7],
+  "Hill's 成犬 完美消化": [22.5,14,46.4],
+  '成犬 敏感胃腸與皮膚(阿肥的安全食物)': [22.5,15.1,45.9],
+  'i/d Low fat 低脂消化': [23.5,6.8,51]
+};
+
+async function importNutrition() {
+  const foods = await dbAll('food_db');
+  let count = 0;
+  for (const f of foods) {
+    const n = NUTRITION_DATA[f.name];
+    if (!n || f.protein_pct != null || f.fat_pct != null || f.carb_pct != null) continue;
+    await dbPut('food_db', {...f, protein_pct:n[0], fat_pct:n[1], carb_pct:n[2]});
+    count++;
+  }
+  invalidateFoodCache();
+  renderFoodDb();
+  alert(`✅ 已填入 ${count} 項食物的營養資料（已有數值的不覆蓋）`);
+}
+
 async function saveFoodDb() {
   const id = document.getElementById('editFoodDbId').value;
   const name=document.getElementById('foodDbName').value.trim(); if(!name) return;
@@ -3779,9 +3827,9 @@ async function saveFoodDb() {
     unit: unitVal || 'g',
     scoreA:document.getElementById('foodDbScoreA').value, scoreR:document.getElementById('foodDbScoreR').value,
     note:document.getElementById('foodDbNote').value,
-    protein_pct: parseFloat(document.getElementById('foodDbProtein').value)||null,
-    fat_pct: parseFloat(document.getElementById('foodDbFat').value)||null,
-    carb_pct: parseFloat(document.getElementById('foodDbCarb').value)||null};
+    protein_pct: pctValue('foodDbProtein'),
+    fat_pct: pctValue('foodDbFat'),
+    carb_pct: pctValue('foodDbCarb')};
   if(id){
     // Editing: keep original addedDate, only update if user explicitly changed it
     const all = await dbAll('food_db'); const existing = all.find(x=>x.id===parseInt(id));
@@ -5103,7 +5151,7 @@ Object.assign(window, {
   openAddTemplate, addTplRow, saveTemplate, editTemplate, applyTemplate, applyTemplateWithDate, delTemplate, toggleTpl, openTemplateApply, renderApplyTplList, getTplOptionsHTML,
   showUndoBar, hideUndoBar, undoApplyTemplate,
   quickCopyYesterday, openCopyMeals, confirmCopyMeals, updateCopyPreview,
-  openAddFoodDb, saveFoodDb, editFoodDb, delFoodDb, renderFoodDb,
+  openAddFoodDb, saveFoodDb, importNutrition, editFoodDb, delFoodDb, renderFoodDb,
   saveSettings, loadSettings, calcDER, applyDER, syncDerWeight, updateDogAge,
   delEntry, exportData, importData, updateFoodEntry, saveCurrentEntriesAsTemplate,
   openAddVege, saveVege, editVege, delVege, renderVegeLog,
