@@ -1308,6 +1308,7 @@ input[type=date]{font-family:'DM Mono',monospace;}
         <div class="form-group"><label>蛋白質 % <span style="font-size:11px;color:var(--text3)">（選填，包裝實際值）</span></label><input type="number" id="foodDbProtein" min="0" max="100" step="0.1" placeholder="例：28"></div>
         <div class="form-group"><label>脂肪 %</label><input type="number" id="foodDbFat" min="0" max="100" step="0.1" placeholder="例：15"></div>
         <div class="form-group"><label>碳水 %</label><input type="number" id="foodDbCarb" min="0" max="100" step="0.1" placeholder="例：40"></div>
+        <div class="form-group"><label>水分 %（換算乾物比用）</label><input type="number" id="foodDbWater" min="0" max="99" step="0.1" placeholder="例：10"></div>
       </div>
       <div class="form-group"><label>備註</label><textarea id="foodDbNote" rows="2"></textarea></div>
       <div class="form-group">
@@ -1768,12 +1769,13 @@ async function renderToday() {
   // 營養比例估算
   const allFoodDb = await dbAll('food_db');
   const dbMap = {}; allFoodDb.forEach(f => { dbMap[f.name] = f; });
-  let totalGrams=0, pGrams=0, fGrams=0, cGrams=0, coveredGrams=0;
+  let totalGrams=0, pGrams=0, fGrams=0, cGrams=0, dryGrams=0, coveredGrams=0;
   dayFood.forEach(f => {
     const g = f.grams || 0; if (!g) return;
     totalGrams += g;
     const db = dbMap[f.food];
-    if (db && db.protein_pct != null && db.fat_pct != null && db.carb_pct != null) {
+    if (db && db.protein_pct != null && db.fat_pct != null && db.carb_pct != null && db.water_pct != null && db.water_pct < 100) {
+      dryGrams += g * (100 - db.water_pct) / 100;
       pGrams += g * db.protein_pct / 100;
       fGrams += g * db.fat_pct / 100;
       cGrams += g * db.carb_pct / 100;
@@ -1783,14 +1785,14 @@ async function renderToday() {
   const macroBar = document.getElementById('macroBar');
   const macroText = document.getElementById('macroText');
   if (coveredGrams > 0 && totalGrams > 0) {
-    const pPct = Math.round(pGrams / coveredGrams * 100);
-    const fPct = Math.round(fGrams / coveredGrams * 100);
-    const cPct = Math.round(cGrams / coveredGrams * 100);
+    const pPct = Math.round(pGrams / dryGrams * 100);
+    const fPct = Math.round(fGrams / dryGrams * 100);
+    const cPct = Math.round(cGrams / dryGrams * 100);
     const partial = coveredGrams < totalGrams * 0.9;
     macroBar.style.display = 'flex';
     macroBar.style.cssText = 'display:flex;height:6px;border-radius:3px;overflow:hidden;margin-top:6px';
     macroBar.innerHTML = `<div style="width:${pPct}%;background:#4a7c59" title="蛋白質"></div><div style="width:${fPct}%;background:#c17f3e" title="脂肪"></div><div style="width:${cPct}%;background:#3a6fa8" title="碳水"></div>`;
-    macroText.innerHTML = `<span style="color:#4a7c59">蛋白 ${pPct}%</span>　<span style="color:#c17f3e">脂肪 ${fPct}%</span>　<span style="color:#3a6fa8">碳水 ${cPct}%</span>${partial?' <span style="color:var(--text3)">(部分估算)</span>':''}`;
+    macroText.innerHTML = `<span style="color:#4a7c59">乾物比 蛋白 ${pPct}%</span>　<span style="color:#c17f3e">脂肪 ${fPct}%</span>　<span style="color:#3a6fa8">碳水 ${cPct}%</span>${partial?' <span style="color:var(--text3)">(部分估算)</span>':''}`;
   } else {
     macroBar.style.display = 'none';
     macroText.innerHTML = '';
@@ -3706,7 +3708,7 @@ async function applyTemplateWithDate(id) {
 // ============================================================
 function openAddFoodDb() {
   document.getElementById('foodDbTitle').textContent='新增食物';
-  ['editFoodDbId','foodDbName','foodDbBrand','foodDbKcal','foodDbScoreA','foodDbScoreR','foodDbNote','foodDbUnit','foodDbProtein','foodDbFat','foodDbCarb'].forEach(id=>document.getElementById(id).value='');
+  ['editFoodDbId','foodDbName','foodDbBrand','foodDbKcal','foodDbScoreA','foodDbScoreR','foodDbNote','foodDbUnit','foodDbProtein','foodDbFat','foodDbCarb','foodDbWater'].forEach(id=>document.getElementById(id).value='');
   document.getElementById('foodDbType').value='乾糧';
   document.getElementById('foodDbKcalLabel').textContent='kcal/g';
   document.getElementById('foodDbAddedDate').value = today();
@@ -3775,63 +3777,63 @@ function pctValue(id) {
   return Number.isNaN(v) ? null : v;
 }
 
-// [蛋白質%, 脂肪%, 碳水%]，實際重量基準；來源：食物營養資料庫.md
+// [蛋白質%, 脂肪%, 碳水%, 水分%]，前三項為實際重量基準，水分用來換算乾物比；來源：食物營養資料庫.md（缺水分者為概估）
 const NUTRITION_DATA = {
-  'Adult Dog Recipe': [29,17,29],
-  'Senior': [33,14,28],
-  '鴨肉 (阿肥的安全食物)': [31,17,28],
-  'Pacifica (阿肥的安全全食物)': [35,17,22],
-  'Light & Fit': [33,12,27],
-  'QD-1 腸胃道保健-羊肉茴香': [25,12,44.6],
-  'LD-5 老犬-雞肉石榴': [27,15,36.3],
-  'Farmina 鵪鶉椰子': [23,12,46],
-  '鯡魚椰子': [23,12,45.3],
-  'ND 雞肉芒果': [27,16,37.8],
-  '海洋鱈鮭': [34,16,29.5],
-  'GO 鮭魚 GUT HEALTH': [24,12,42],
-  'Now 鮮肉中型老犬': [25,11,40],
-  'Now 紅肉中型成犬': [24,16,38],
-  '原點 Rawboost 腸胃保健雞肉凍乾': [31,17,30],
-  'Royal LF22 GI low fat': [22,7,52],
-  'VetLife GI': [23,10.5,49],
-  'GO booster 雞鮭': [7.5,2.5,2],
-  "Hill's 青春活力": [20.3,12.4,50.5],
-  'Senior vitality 青春活力(小型/迷你 7+)': [20.2,13.1,50],
-  '成犬7歲以上雞肉、大麥與糙米': [16.8,12.3,52.7],
-  "Hill's 成犬 完美消化": [22.5,14,46.4],
-  '成犬 敏感胃腸與皮膚(阿肥的安全食物)': [22.5,15.1,45.9],
-  'i/d Low fat 低脂消化': [23.5,6.8,51],
-  'Now 雞肉中型成犬 高湯': [26,16,36.5],
-  'Now 鮭魚中型成犬 高湯': [26,16,36.5],
-  'Now 牛肉中型成犬 高湯': [26,16,36.5],
-  'Now 牛肉中型老犬 高湯': [24,12,39.5],
-  'VetLife GI wet': [8.2,4,12],
-  "Hill's 處方 i/d 消化": [5.2,3.1,9.6],
-  'Funky Chunky': [8,1.2,4.7],
-  'Royal GI low fat': [8,1.7,13],
-  'GO booster 品燉無穀鮮肉': [9.5,2.5,3],
+  'Adult Dog Recipe': [29,17,29,12],
+  'Senior': [33,14,28,12],
+  '鴨肉 (阿肥的安全食物)': [31,17,28,12],
+  'Pacifica (阿肥的安全全食物)': [35,17,22,12],
+  'Light & Fit': [33,12,27,12],
+  'QD-1 腸胃道保健-羊肉茴香': [25,12,44.6,9],
+  'LD-5 老犬-雞肉石榴': [27,15,36.3,9],
+  'Farmina 鵪鶉椰子': [23,12,46,9],
+  '鯡魚椰子': [23,12,45.3,9],
+  'ND 雞肉芒果': [27,16,37.8,9],
+  '海洋鱈鮭': [34,16,29.5,10],
+  'GO 鮭魚 GUT HEALTH': [24,12,42,10],
+  'Now 鮮肉中型老犬': [25,11,40,10],
+  'Now 紅肉中型成犬': [24,16,38,10],
+  '原點 Rawboost 腸胃保健雞肉凍乾': [31,17,30,8],
+  'Royal LF22 GI low fat': [22,7,52,10],
+  'VetLife GI': [23,10.5,49,7],
+  'GO booster 雞鮭': [7.5,2.5,2,85],
+  "Hill's 青春活力": [20.3,12.4,50.5,10],
+  'Senior vitality 青春活力(小型/迷你 7+)': [20.2,13.1,50,10],
+  '成犬7歲以上雞肉、大麥與糙米': [16.8,12.3,52.7,10],
+  "Hill's 成犬 完美消化": [22.5,14,46.4,10],
+  '成犬 敏感胃腸與皮膚(阿肥的安全食物)': [22.5,15.1,45.9,10],
+  'i/d Low fat 低脂消化': [23.5,6.8,51,10],
+  'Now 雞肉中型成犬 高湯': [26,16,36.5,10],
+  'Now 鮭魚中型成犬 高湯': [26,16,36.5,10],
+  'Now 牛肉中型成犬 高湯': [26,16,36.5,10],
+  'Now 牛肉中型老犬 高湯': [24,12,39.5,10],
+  'VetLife GI wet': [8.2,4,12,73],
+  "Hill's 處方 i/d 消化": [5.2,3.1,9.6,80.3],
+  'Funky Chunky': [8,1.2,4.7,85],
+  'Royal GI low fat': [8,1.7,13,75],
+  'GO booster 品燉無穀鮮肉': [9.5,2.5,3,82],
   // 鮮食為水煮概估值（燕麥為乾重）
-  '白飯': [2.5,0.3,28],
-  '蔬菜': [2,0.3,4],
-  '南瓜': [1,0.1,6],
-  '地瓜': [1.6,0.1,25],
-  '馬鈴薯': [2,0.1,18],
-  '燕麥': [13,7,67],
-  '雞里肌': [28,2,0],
-  '雞腿肉去皮': [24,7,0],
-  '雞里肌+雞腿肉去皮': [26,4.5,0],
-  '豬里肌': [26,4,0],
-  '豬肝': [26,4,4],
-  '雞肝': [24,6,1],
-  '雞心+雞肝': [25,7,0.5],
-  '比目魚': [19,2,0],
-  '鯛魚': [22,2,0],
-  '鯛魚+比目魚': [20,2,0],
-  '鱸魚': [21,3,0],
-  '龍虎斑': [21,2,0],
-  '綜合魚': [21,2,0],
-  '鰈魚': [22,2,0],
-  '石斑': [22,2,0]
+  '白飯': [2.5,0.3,28,65],
+  '蔬菜': [2,0.3,4,91],
+  '南瓜': [1,0.1,6,90],
+  '地瓜': [1.6,0.1,25,70],
+  '馬鈴薯': [2,0.1,18,78],
+  '燕麥': [13,7,67,10],
+  '雞里肌': [28,2,0,68],
+  '雞腿肉去皮': [24,7,0,69],
+  '雞里肌+雞腿肉去皮': [26,4.5,0,68],
+  '豬里肌': [26,4,0,68],
+  '豬肝': [26,4,4,64],
+  '雞肝': [24,6,1,67],
+  '雞心+雞肝': [25,7,0.5,67],
+  '比目魚': [19,2,0,79],
+  '鯛魚': [22,2,0,76],
+  '鯛魚+比目魚': [20,2,0,77],
+  '鱸魚': [21,3,0,75],
+  '龍虎斑': [21,2,0,77],
+  '綜合魚': [21,2,0,76],
+  '鰈魚': [22,2,0,76],
+  '石斑': [22,2,0,77]
 };
 
 // 先前的推估值：若仍是這組就更新成新數值
@@ -3845,8 +3847,12 @@ async function importNutrition() {
     if (!n) continue;
     const old = OLD_NUTRITION[f.name];
     const isOld = old && f.protein_pct === old[0] && f.fat_pct === old[1] && f.carb_pct === old[2];
-    if (!isOld && (f.protein_pct != null || f.fat_pct != null || f.carb_pct != null)) continue;
-    await dbPut('food_db', {...f, protein_pct:n[0], fat_pct:n[1], carb_pct:n[2]});
+    const empty = f.protein_pct == null && f.fat_pct == null && f.carb_pct == null;
+    if (isOld || empty) {
+      await dbPut('food_db', {...f, protein_pct:n[0], fat_pct:n[1], carb_pct:n[2], water_pct: f.water_pct ?? n[3]});
+    } else if (f.water_pct == null) {
+      await dbPut('food_db', {...f, water_pct:n[3]});
+    } else continue;
     count++;
   }
   invalidateFoodCache();
@@ -3866,7 +3872,8 @@ async function saveFoodDb() {
     note:document.getElementById('foodDbNote').value,
     protein_pct: pctValue('foodDbProtein'),
     fat_pct: pctValue('foodDbFat'),
-    carb_pct: pctValue('foodDbCarb')};
+    carb_pct: pctValue('foodDbCarb'),
+    water_pct: pctValue('foodDbWater')};
   if(id){
     // Editing: keep original addedDate, only update if user explicitly changed it
     const all = await dbAll('food_db'); const existing = all.find(x=>x.id===parseInt(id));
@@ -3907,6 +3914,7 @@ async function editFoodDb(id) {
   document.getElementById('foodDbProtein').value=f.protein_pct??'';
   document.getElementById('foodDbFat').value=f.fat_pct??'';
   document.getElementById('foodDbCarb').value=f.carb_pct??'';
+  document.getElementById('foodDbWater').value=f.water_pct??'';
   document.getElementById('foodDbAddedDate').value=f.addedDate||'';
   openModal('modalFoodDb');
 }
