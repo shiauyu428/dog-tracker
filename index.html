@@ -251,6 +251,9 @@ input[type=date]{font-family:'DM Mono',monospace;}
   #todayFoodTable input[type="number"] { width: 50px !important; font-size: 13px !important; }
   #todayFoodTable input[type="time"] { width: 80px !important; font-size: 11px !important; padding: 2px !important; }
 }
+  .half-wrap { display:inline-flex; align-items:center; gap:4px; }
+  .half-wrap select.half-sel { width:auto; min-width:84px; padding:4px 6px; border:1px solid var(--border); border-radius:6px; font-size:13px; font-family:'DM Mono',monospace; background:var(--surface); color:var(--text); }
+  .half-exact { border:none; background:none; color:var(--text3); cursor:pointer; font-size:13px; padding:2px 4px; }
 </style>
 </head>
 <body>
@@ -2012,7 +2015,7 @@ let _pickerCat = '乾糧';
 function openAddFood() {
   const date = document.getElementById('logDate').value || today();
   document.getElementById('foodDate').value = date;
-  document.getElementById('foodTime').value = new Date().toTimeString().slice(0,5);
+  document.getElementById('foodTime').value = nowHalfTime();
   document.getElementById('foodEntries').innerHTML = '';
   openModal('modalFood');
   renderFoodPicker(FOOD_CATS[0]);
@@ -2226,7 +2229,7 @@ function calcFoodRow(idx) {
 
 async function saveFoodEntries() {
   const date = document.getElementById('foodDate').value;
-  const now = document.getElementById('foodTime').value || new Date().toTimeString().slice(0,5);
+  const now = document.getElementById('foodTime').value || nowHalfTime();
   const bothDogs = document.getElementById('foodBothDogs')?.checked;
   const dogsToSave = bothDogs ? [0, 1] : [currentDog];
   const rows = document.querySelectorAll('#foodEntries .food-row');
@@ -2635,7 +2638,7 @@ function toggleCustomHealth() {
 
 async function openDetective() {
   const date = document.getElementById('logDate').value || today();
-  const timeNow = new Date().toTimeString().slice(0,5);
+  const timeNow = nowHalfTime();
   document.getElementById('detModalTitle').textContent = '🔍 健康事件 + 偵探分析';
   document.getElementById('editHealthId').value = '';
   document.getElementById('detDate').value = date;
@@ -3614,7 +3617,7 @@ async function applyTemplate(id, e) {
   e?.stopPropagation();
   const tpls = await dbAll('templates'); const t = tpls.find(x=>x.id===id); if(!t) return;
   const date = document.getElementById('logDate').value || today();
-  const now = document.getElementById('applyTplTime')?.value || new Date().toTimeString().slice(0,5);
+  const now = document.getElementById('applyTplTime')?.value || nowHalfTime();
   const foods = await getFoods();
   const foodByName = {};
   foods.forEach(f => foodByName[f.name] = f);
@@ -3666,7 +3669,7 @@ async function delTemplate(id, e) {
 
 function openTemplateApply() {
   document.getElementById('applyTplDate').value = document.getElementById('logDate').value || today();
-  document.getElementById('applyTplTime').value = new Date().toTimeString().slice(0,5);
+  document.getElementById('applyTplTime').value = nowHalfTime();
   renderApplyTplList();
   openModal('modalApplyTpl');
 }
@@ -3686,7 +3689,7 @@ async function renderApplyTplList() {
 async function applyTemplateWithDate(id) {
   const tpls = await dbAll('templates'); const t = tpls.find(x=>x.id===id); if(!t) return;
   const date = document.getElementById('applyTplDate').value || today();
-  const now = document.getElementById('applyTplTime')?.value || new Date().toTimeString().slice(0,5);
+  const now = document.getElementById('applyTplTime')?.value || nowHalfTime();
   const foods = await getFoods();
   const foodByName = {};
   foods.forEach(f => foodByName[f.name] = f);
@@ -5285,6 +5288,71 @@ if (_origShowPage) {
     window.scrollTo(0,0);
   };
 }
+</script>
+
+<script>
+// 時間欄位：預設用半小時下拉選單，按 ✎ 才顯示精確時間輸入
+function nowHalfTime() {
+  const d = new Date();
+  const m = Math.min(Math.round((d.getHours()*60 + d.getMinutes()) / 30) * 30, 23*60+30);
+  return String(Math.floor(m/60)).padStart(2,'0') + ':' + String(m%60).padStart(2,'0');
+}
+(function() {
+  const HALF = [];
+  for (let h = 0; h < 24; h++) for (const m of ['00','30']) HALF.push(String(h).padStart(2,'0') + ':' + m);
+  const proto = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+
+  function enhance(input) {
+    if (input.dataset.half) return;
+    input.dataset.half = '1';
+    const sel = document.createElement('select');
+    sel.className = 'half-sel';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'half-exact';
+    btn.textContent = '✎';
+    btn.title = '輸入精確時間';
+    const wrap = document.createElement('span');
+    wrap.className = 'half-wrap';
+
+    function sync() {
+      const v = proto.get.call(input);
+      const list = v && !HALF.includes(v) ? [...HALF, v].sort() : HALF;
+      sel.replaceChildren(new Option('--:--', ''), ...list.map(t => new Option(t, t)));
+      sel.value = v;
+    }
+    Object.defineProperty(input, 'value', {
+      configurable: true,
+      get() { return proto.get.call(input); },
+      set(v) { proto.set.call(input, v); sync(); }
+    });
+    sel.addEventListener('change', () => {
+      input.value = sel.value;
+      input.dispatchEvent(new Event('input', {bubbles:true}));
+      input.dispatchEvent(new Event('change', {bubbles:true}));
+    });
+    input.addEventListener('change', sync);
+    btn.addEventListener('click', () => {
+      const show = input.style.display === 'none';
+      input.style.display = show ? '' : 'none';
+      sel.style.display = show ? 'none' : '';
+      if (show) input.focus();
+    });
+
+    input.before(wrap);
+    wrap.append(sel, input, btn);
+    input.style.display = 'none';
+    sync();
+  }
+
+  function scan(root) {
+    if (root.matches?.('input[type="time"]')) enhance(root);
+    root.querySelectorAll?.('input[type="time"]').forEach(enhance);
+  }
+  scan(document.body);
+  new MutationObserver(list => list.forEach(r => r.addedNodes.forEach(scan)))
+    .observe(document.body, {childList:true, subtree:true});
+})();
 </script>
 
 </body>
