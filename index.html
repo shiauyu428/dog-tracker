@@ -253,6 +253,8 @@ input[type=date]{font-family:'DM Mono',monospace;}
 }
   .half-wrap { display:inline-flex; align-items:center; gap:4px; }
   .half-wrap select.half-sel { width:auto; min-width:84px; padding:4px 6px; border:1px solid var(--border); border-radius:6px; font-size:13px; font-family:'DM Mono',monospace; background:var(--surface); color:var(--text); }
+  #foodSelHeader .form-group { display:flex; align-items:center; gap:6px; margin:0; }
+  #foodSelHeader label { margin:0; }
   .half-exact { border:none; background:none; color:var(--text3); cursor:pointer; font-size:13px; padding:2px 4px; }
 </style>
 </head>
@@ -1068,7 +1070,7 @@ input[type=date]{font-family:'DM Mono',monospace;}
       <!-- Date / Time -->
       <div class="form-row" style="margin-bottom:12px">
         <div class="form-group"><label>日期</label><input type="date" id="foodDate"></div>
-        <div class="form-group"><label>時間</label><input type="time" id="foodTime"></div>
+        <div class="form-group" id="foodTimeGroup"><label>時間</label><input type="time" id="foodTime"></div>
       </div>
 
       <!-- Tab + List picker -->
@@ -1085,7 +1087,7 @@ input[type=date]{font-family:'DM Mono',monospace;}
 
       <!-- Selected items -->
       <div style="margin-top:12px">
-        <div style="font-size:12px;font-weight:500;color:var(--text2);margin-bottom:6px">已選食物</div>
+        <div id="foodSelHeader" style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;font-weight:500;color:var(--text2);margin-bottom:6px"><span>已選食物</span></div>
         <div id="foodEntries"></div>
         <button class="btn" style="width:100%;margin-top:4px;font-size:12px" onclick="addFoodRow()">+ 手動新增一筆</button>
       </div>
@@ -5298,6 +5300,16 @@ function nowHalfTime() {
   return String(Math.floor(m/60)).padStart(2,'0') + ':' + String(m%60).padStart(2,'0');
 }
 (function() {
+  // 手機版：新增飲食的時間移到「已選食物」旁，靠近份量輸入
+  const mq = window.matchMedia('(max-width: 767px)');
+  function placeFoodTime() {
+    const g = document.getElementById('foodTimeGroup');
+    if (mq.matches) document.getElementById('foodSelHeader').append(g);
+    else document.getElementById('foodDate').closest('.form-row').append(g);
+  }
+  mq.addEventListener('change', placeFoodTime);
+  placeFoodTime();
+
   const HALF = [];
   for (let h = 0; h < 24; h++) for (const m of ['00','30']) HALF.push(String(h).padStart(2,'0') + ':' + m);
   const proto = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
