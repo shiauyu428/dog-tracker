@@ -1114,6 +1114,10 @@ input[type=date]{font-family:'DM Mono',monospace;}
     <div class="modal-hdr"><h3 id="detModalTitle">🔍 健康事件 + 偵探分析</h3><button class="modal-close" onclick="closeModal('modalDetective')">×</button></div>
     <div class="modal-body">
       <input type="hidden" id="editHealthId">
+      <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;margin-bottom:10px">
+        <input type="checkbox" id="detUnsure" onchange="refetchAutofill()" style="width:16px;height:16px;flex-shrink:0">
+        <span>❓ 不確定是哪隻（食物只抓兩隻的 🆕 新加入／🔄 久違，行程分開抓）</span>
+      </label>
       <div class="form-row">
         <div class="form-group"><label>日期</label><input type="date" id="detDate"></div>
         <div class="form-group"><label>時間（決定抓取的24hr範圍）</label>
@@ -2643,6 +2647,7 @@ async function openDetective() {
   const timeNow = nowHalfTime();
   document.getElementById('detModalTitle').textContent = '🔍 健康事件 + 偵探分析';
   document.getElementById('editHealthId').value = '';
+  document.getElementById('detUnsure').checked = document.getElementById('healthDogOverride')?.value === '-1';
   document.getElementById('detDate').value = date;
   document.getElementById('detTime').value = timeNow;
   document.getElementById('detType').value = document.getElementById('healthType').value;
@@ -2672,9 +2677,12 @@ async function openDetective() {
   openModal('modalDetective');
 }
 
+const DOG_TAGS = ['🦖暴龍', '🐶阿肥'];
+
 async function showRecentMedAlert(dateStr) {
   const allMeds = await dbAll('medicines');
-  const myMeds = allMeds.filter(m => parseInt(m.dog) === currentDog);
+  const unsure = document.getElementById('detUnsure').checked;
+  const myMeds = allMeds.filter(m => unsure ? [0,1].includes(parseInt(m.dog)) : parseInt(m.dog) === currentDog);
   const eventDate = new Date(dateStr + 'T00:00:00');
   const lines = [];
 
@@ -2687,7 +2695,7 @@ async function showRecentMedAlert(dateStr) {
       const isVaccine = med.name.includes('疫苗') || med.name.includes('vaccine');
       const icon = isVaccine ? '💉' : '💊';
       const dayStr = diffDays === 0 ? '今天' : diffDays === 1 ? '昨天' : `${diffDays}天前`;
-      lines.push(`${icon} ${dayStr}：${med.name}`);
+      lines.push(`${icon} ${unsure ? DOG_TAGS[parseInt(med.dog)] + ' ' : ''}${dayStr}：${med.name}`);
     }
   }
 
@@ -2723,8 +2731,12 @@ async function autofill24hr(date, timeStr) {
     dbAll('food_log'), dbAll('activity_log'), dbAll('trip_log')
   ]);
 
-  const myFood = allFood.filter(f => {
-    if (parseInt(f.dog) !== currentDog) return false;
+  const unsure = document.getElementById('detUnsure').checked;
+  const dogs = unsure ? [0,1] : [currentDog];
+  const tag = d => unsure ? DOG_TAGS[d] + ' ' : '';
+
+  const inWindow = allFood.filter(f => {
+    if (!dogs.includes(parseInt(f.dog))) return false;
     const ft = f.time || '00:00';
     if (f.date === startDate && f.date === endDate) {
       return ft >= startTime && ft <= endTime;
@@ -2736,7 +2748,17 @@ async function autofill24hr(date, timeStr) {
     return f.date > startDate && f.date < endDate;
   });
 
-  console.log('[autofill] matched:', myFood.length, 'items:', myFood.map(f=>`${f.date} ${f.time} ${f.food}`));
+  // 以事件時間往前看：5 天內第一次吃 = 🆕；距上一次吃超過 30 天 = 🔄
+  const days = (x, y) => (new Date(x+'T00:00:00') - new Date(y+'T00:00:00')) / 86400000;
+  const flagOf = f => {
+    const history = allFood.filter(x => parseInt(x.dog) === parseInt(f.dog) && x.food === f.food);
+    const first = history.reduce((m,x) => x.date < m ? x.date : m, f.date);
+    if (days(endDate, first) <= 5) return '🆕 ';
+    const prev = history.filter(x => x.date < startDate).reduce((m,x) => x.date > m ? x.date : m, '');
+    return prev && days(f.date, prev) >= 30 ? '🔄 ' : '';
+  };
+  // 不確定哪隻時，只保留新加入或久違的食物
+  const myFood = unsure ? inWindow.filter(f => flagOf(f)) : inWindow;
 
   // Group by category
   const kibbleCats = ['乾糧','溼糧','罐頭','凍乾'];
@@ -2746,22 +2768,8 @@ async function autofill24hr(date, timeStr) {
 
   const getCat = f => (f.cat||'').trim();
   const foodMap = await getFoodDbMap();
-  const lastEatenCache = await buildLastEatenCache();
-  const firstEatenCache = await buildFirstEatenCache();
-  const nowFmt = new Date(); nowFmt.setHours(0,0,0,0);
-  const fmt = (items) => [...new Set(items.map(f => {
-    const dbF = foodMap[f.food];
-    if (dbF) {
-      const firstDate = firstEatenCache[`${currentDog}_${f.food}`];
-      if (firstDate && (nowFmt - new Date(firstDate+'T00:00:00'))/86400000 <= 5) return '🆕 ' + f.food;
-      const lastDate = lastEatenCache[`${currentDog}_${f.food}`];
-      if (lastDate) {
-        const last = new Date(lastDate+'T00:00:00');
-        if ((nowFmt-last)/86400000 >= 30) return '🔄 ' + f.food;
-      }
-    }
-    return f.food;
-  }))].join('\n');
+  const fmt = (items) => [...new Set(items.map(f =>
+    tag(parseInt(f.dog)) + (foodMap[f.food] ? flagOf(f) : '') + f.food))].join('\n');
 
   const kibbleItems = myFood.filter(f => kibbleCats.includes(getCat(f)));
   const snackItems  = myFood.filter(f => snackCats.includes(getCat(f)));
@@ -2784,17 +2792,19 @@ async function autofill24hr(date, timeStr) {
 
   // Activities on startDate and endDate
   const relevantDates = startDate === endDate ? [startDate] : [startDate, endDate];
-  const myActs = allActs.filter(a => parseInt(a.dog)===currentDog && relevantDates.includes(a.date));
+  const allWalks = await dbAll('walk_log');
+  for (const dog of dogs) {
+  const myActs = allActs.filter(a => parseInt(a.dog)===dog && relevantDates.includes(a.date));
   myActs.forEach(a => {
     const labels = (a.types||[]).map(k=>{
       const t=ACTIVITY_TYPES.find(x=>x.key===k); return t?`${t.icon} ${t.label}`:'';
     }).filter(Boolean);
-    if (labels.length) actLines.push(labels.join('、'));
-    if (a.custom) actLines.push(a.custom);
+    if (labels.length) actLines.push(tag(dog) + labels.join('、'));
+    if (a.custom) actLines.push(tag(dog) + a.custom);
   });
 
   // Trips
-  const myTrips = allTrips.filter(t => parseInt(t.dog)===currentDog && relevantDates.includes(t.date));
+  const myTrips = allTrips.filter(t => parseInt(t.dog)===dog && relevantDates.includes(t.date));
   const TRIP_TYPE_LABEL = {short:'短程外出',daytrip:'一日遊',overnight:'過夜露營',multiday:'多日旅行'};
   myTrips.forEach(t => {
     let line = `🗺 ${t.place}（${TRIP_TYPE_LABEL[t.type]||t.type}）`;
@@ -2804,20 +2814,24 @@ async function autofill24hr(date, timeStr) {
       t.crowded&&'人多', t.highActivity&&'活動量大'
     ].filter(Boolean);
     if (flags.length) line += ' — ' + flags.join('、');
-    actLines.push(line);
+    actLines.push(tag(dog) + line);
   });
 
   // Walk
-  const myWalks = (await dbAll('walk_log')).filter(w => parseInt(w.dog)===currentDog && relevantDates.includes(w.date));
-  myWalks.forEach(w => actLines.push(`🦮 散步 ${w.km}km${w.note?' ('+w.note+')':''}`));
+  const myWalks = allWalks.filter(w => parseInt(w.dog)===dog && relevantDates.includes(w.date));
+  myWalks.forEach(w => actLines.push(tag(dog) + `🦮 散步 ${w.km}km${w.note?' ('+w.note+')':''}`));
+  }
 
   if (actLines.length) document.getElementById('det24hr').value = actLines.join('\n');
 
   // Show auto-fill notice in the modal
   const notice = document.getElementById('autofillNotice');
   if (notice) {
-    notice.style.display = myFood.length > 0 || actLines.length > 0 ? 'block' : 'none';
-    notice.textContent = `✓ 已自動帶入 ${myFood.length} 筆食物紀錄、${actLines.length} 筆行程（${startDate} ${startTime} ～ ${endDate} ${endTime}）`;
+    notice.style.display = unsure || myFood.length > 0 || actLines.length > 0 ? 'block' : 'none';
+    notice.style.background = 'var(--green-l)';
+    notice.style.color = 'var(--green)';
+    notice.style.border = '1px solid #b0d9be';
+    notice.textContent = `✓ 已自動帶入 ${myFood.length} 筆${unsure ? '新加入／久違的' : ''}食物紀錄、${actLines.length} 筆行程（${startDate} ${startTime} ～ ${endDate} ${endTime}）`;
   }
 }
 document.getElementById('detType').addEventListener('change', function() {
@@ -2856,8 +2870,9 @@ async function saveDetective() {
     activity24hr = activity24hr ? activity24hr + '\n' + parentStr : parentStr;
   }
 
+  const prevDog = editId ? (await dbAll('health_log')).find(x => x.id === parseInt(editId))?.dog : undefined;
   const data = {
-    dog: currentDog,
+    dog: document.getElementById('detUnsure').checked ? -1 : (prevDog >= 0 ? prevDog : currentDog),
     date: document.getElementById('detDate').value,
     time: document.getElementById('detTime').value,
     type, severity: document.getElementById('detSev').value,
@@ -2896,6 +2911,7 @@ async function editHealthEvent(id) {
   if (!h) return;
   document.getElementById('detModalTitle').textContent = '編輯健康事件';
   document.getElementById('editHealthId').value = h.id;
+  document.getElementById('detUnsure').checked = h.dog === -1;
   document.getElementById('detDate').value = h.date || '';
   document.getElementById('detTime').value = h.time || '';
   const typeOpts = ['嘔吐','腹瀉','食慾不振','皮膚問題','眼睛/耳朵異常'];
