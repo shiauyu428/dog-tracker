@@ -3940,11 +3940,14 @@ async function saveFoodDb() {
     fat_pct: pctValue('foodDbFat'),
     carb_pct: pctValue('foodDbCarb'),
     water_pct: pctValue('foodDbWater')};
+  let kcalChanged = false, oldKpg;
   if(id){
     // Editing: keep original addedDate, only update if user explicitly changed it
     const all = await dbAll('food_db'); const existing = all.find(x=>x.id===parseInt(id));
     data.addedDate = inputAddedDate || existing?.addedDate || '';
     const oldName = existing?.name;
+    oldKpg = existing?.kcal_per_g;
+    kcalChanged = !!existing && data.kcal_per_g > 0 && data.kcal_per_g !== oldKpg;
     data.id=parseInt(id); await dbPut('food_db',data);
     // 若名稱有改，同步更新 food_log 裡的所有同名紀錄
     if (oldName && oldName !== name) {
@@ -3962,6 +3965,48 @@ async function saveFoodDb() {
   }
   invalidateFoodCache();
   closeModal('modalFoodDb'); renderFoodDb();
+  if (kcalChanged) await askRecalcKcal(name, oldKpg, data.kcal_per_g);
+}
+
+// kcal 密度改變時，詢問是否用「公克數 × 新數值」更新過去的紀錄
+async function askRecalcKcal(name, oldKpg, newKpg) {
+  const logs = (await dbAll('food_log')).filter(f => f.food === name && f.grams > 0 && Math.abs((f.kcal||0) - f.grams*newKpg) > 0.05);
+  if (!logs.length) return;
+  const box = document.createElement('div');
+  box.className = 'modal-backdrop show';
+  box.innerHTML = `<div class="modal" style="width:440px">
+    <div class="modal-hdr"><h3>要一併更新過去的紀錄嗎？</h3></div>
+    <div class="modal-body" style="font-size:13px;line-height:1.7">
+      <div class="rk-title" style="font-weight:600"></div>
+      <div>${oldKpg} → ${newKpg} kcal（熱量 = 原本公克數 × 新數值）</div>
+      <div class="form-group" style="margin-top:10px"><label>只更新此日期（含）之後，留空 = 全部</label><input type="date" class="rk-from"></div>
+      <div class="rk-info" style="margin-top:6px"></div>
+      <div style="font-size:11px;color:var(--text3);margin-top:8px">若以前把「1 支」填成 1g，請按「不更新」，改用「食物單位換算工具」。</div>
+    </div>
+    <div class="modal-footer"><button class="btn rk-no">不更新</button><button class="btn btn-primary rk-yes">更新</button></div>
+  </div>`;
+  box.querySelector('.rk-title').textContent = name;
+  document.body.appendChild(box);
+  const from = box.querySelector('.rk-from'), yes = box.querySelector('.rk-yes');
+  const targets = () => logs.filter(f => !from.value || f.date >= from.value);
+  const preview = () => {
+    const t = targets();
+    yes.disabled = !t.length;
+    if (!t.length) { box.querySelector('.rk-info').textContent = '沒有符合的紀錄'; return; }
+    const last = t.reduce((a,b) => b.date > a.date ? b : a);
+    box.querySelector('.rk-info').textContent = `共 ${t.length} 筆（兩隻合計）。例：${last.date} ${last.grams}g，${Math.round(last.kcal||0)} → ${Math.round(last.grams*newKpg)} kcal`;
+  };
+  from.addEventListener('input', preview);
+  from.addEventListener('change', preview);
+  preview();
+  box.querySelector('.rk-no').onclick = () => box.remove();
+  yes.onclick = async () => {
+    yes.disabled = true;
+    const t = targets();
+    for (const f of t) await dbPut('food_log', {...f, kcal_per_g:newKpg, kcal:f.grams*newKpg});
+    box.remove();
+    alert(`✅ 已更新 ${t.length} 筆飲食紀錄的熱量`);
+  };
 }
 async function editFoodDb(id) {
   const foods=await dbAll('food_db'); const f=foods.find(x=>x.id===id); if(!f) return;
