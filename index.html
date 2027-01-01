@@ -730,7 +730,14 @@ input[type=date]{font-family:'DM Mono',monospace;}
               <button class="btn btn-sm" onclick="renderCharts()">套用</button>
             </div>
           </div>
-          <div class="card-body"><div class="chart-wrap"><canvas id="walkChart"></canvas></div></div>
+          <div class="card-body">
+            <div id="walkSummary" style="font-size:13px;line-height:1.7;margin-bottom:10px"></div>
+            <div class="chart-wrap"><canvas id="walkChart"></canvas></div>
+            <div style="margin-top:10px;font-size:11px;color:var(--text3);display:flex;gap:14px;flex-wrap:wrap">
+              <span style="color:#4a7c59">■ 平均以上</span><span style="color:#c17f3e">■ 低於平均</span>
+              <span style="color:#3a6fa8">— 7天走勢</span><span>┄ 平均</span>
+            </div>
+          </div>
         </div>
       </div>
       <div class="section">
@@ -3259,19 +3266,51 @@ async function renderCharts() {
     }
   });
 
-  // Walk chart
-  const from=document.getElementById('walkFrom').value, to=document.getElementById('walkTo').value;
+  // Walk chart（沒填的日子視為漏記，不列入平均與走向）
+  const localISO = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  const fromEl=document.getElementById('walkFrom'), toEl=document.getElementById('walkTo');
+  if(!toEl.value) toEl.value = localISO(new Date());
+  if(!fromEl.value){ const d=new Date(toEl.value+'T00:00:00'); d.setDate(d.getDate()-29); fromEl.value=localISO(d); }
   const walkDates=[];
-  if(from&&to){
-    let cur=new Date(from+'T00:00:00'), end=new Date(to+'T00:00:00');
-    while(cur<=end){walkDates.push(cur.toISOString().slice(0,10));cur.setDate(cur.getDate()+1);}
-  }
+  for(let cur=new Date(fromEl.value+'T00:00:00'), end=new Date(toEl.value+'T00:00:00'); cur<=end; cur.setDate(cur.getDate()+1)) walkDates.push(localISO(cur));
   const walkByDate={};
-  allWalk.filter(w=>w.dog===currentDog).forEach(w=>walkByDate[w.date]=w.km);
+  allWalk.filter(w=>w.dog===currentDog && typeof w.km==='number').forEach(w=>walkByDate[w.date]=w.km);
+  const walkVals = walkDates.map(d=>walkByDate[d] ?? null);
+  const recorded = walkVals.filter(v=>v!==null);
+  const mean = arr => arr.reduce((s,v)=>s+v,0)/arr.length;
+  const avg = recorded.length ? mean(recorded) : 0;
+  // 走勢線：近 7 天中「有填」的紀錄平均
+  const rolling = walkDates.map((_,i)=>{
+    const win = walkVals.slice(Math.max(0,i-6), i+1).filter(v=>v!==null);
+    return win.length ? +mean(win).toFixed(2) : null;
+  });
+
+  const summary = document.getElementById('walkSummary');
+  if(!recorded.length){
+    summary.innerHTML = '這段期間沒有散步紀錄';
+  } else {
+    const half = Math.floor(recorded.length/2);
+    let trend = '紀錄不足 4 天，暫時無法判斷走向';
+    if(half>=2){
+      const before = mean(recorded.slice(0,half)), after = mean(recorded.slice(-half));
+      const diff = after-before, pct = before ? Math.round(diff/before*100) : (after ? 100 : 0);
+      const [icon,label,color] = pct>=10 ? ['📈','增加中','var(--green)'] : pct<=-10 ? ['📉','減少中','var(--danger,#c04a3e)'] : ['➡️','持平','var(--text2)'];
+      trend = `<b style="color:${color}">${icon} 走向：${label}（${pct>0?'+':''}${pct}%）</b><br>前半段平均 ${before.toFixed(2)} km → 後半段平均 ${after.toFixed(2)} km`;
+    }
+    const above = recorded.filter(v=>v>=avg).length;
+    const recent = walkVals.slice(-7).filter(v=>v!==null);
+    const recentLine = recent.length ? `<br>最近 7 天平均 ${mean(recent).toFixed(2)} km，比整段平均${mean(recent)>=avg?'高':'低'} ${Math.abs(mean(recent)-avg).toFixed(2)} km` : '<br>最近 7 天沒有紀錄';
+    summary.innerHTML = `${trend}${recentLine}<br>平均 <b>${avg.toFixed(2)} km</b>｜達到平均以上 ${above} 天、低於平均 ${recorded.length-above} 天<br><span style="color:var(--text3);font-size:11px">有紀錄 ${recorded.length} / ${walkDates.length} 天，沒填的日子不列入計算</span>`;
+  }
+
   if(walkCI) walkCI.destroy();
   walkCI = new Chart(document.getElementById('walkChart'),{
     type:'bar',
-    data:{labels:walkDates.map(d=>fmtDate(d)),datasets:[{label:'散步(km)',data:walkDates.map(d=>walkByDate[d]||0),backgroundColor:'#3a6fa8',borderRadius:3,barPercentage:0.7}]},
+    data:{labels:walkDates.map(d=>fmtDate(d)),datasets:[
+      {label:'散步(km)',data:walkVals,backgroundColor:walkVals.map(v=>v>=avg?'#4a7c59':'#c17f3e'),borderRadius:3,barPercentage:0.7},
+      {type:'line',label:'7天走勢',data:rolling,borderColor:'#3a6fa8',borderWidth:2,pointRadius:0,tension:0.3,fill:false,spanGaps:true},
+      {type:'line',label:'平均',data:walkDates.map(()=>recorded.length?+avg.toFixed(2):null),borderColor:'#888',borderDash:[4,4],borderWidth:1.5,pointRadius:0,fill:false}
+    ]},
     options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},
       scales:{y:{beginAtZero:true,grid:{color:'rgba(0,0,0,0.04)'},ticks:{font:{size:11}}},
               x:{grid:{display:false},ticks:{font:{size:10},maxRotation:45,autoSkip:true,maxTicksLimit:12}}}}
