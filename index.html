@@ -1690,6 +1690,7 @@ const DOG_EMOJIS = ['🦖','🐶'];
 // UTILS
 // ============================================================
 function today() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+function localISO(d) { return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
 function fmtDate(d) { if(!d) return ''; const dt = new Date(d+'T00:00:00'); return `${dt.getMonth()+1}/${dt.getDate()}`; }
 function fmtDateFull(d) { if(!d) return ''; const dt = new Date(d+'T00:00:00'); return `${dt.getFullYear()}/${dt.getMonth()+1}/${dt.getDate()}`; }
 function daysDiff(dateStr) { const now=new Date(); now.setHours(0,0,0,0); return Math.round((new Date(dateStr+'T00:00:00')-now)/86400000); }
@@ -3202,7 +3203,7 @@ async function renderCharts() {
   // Kcal dates
   const kcalDates=[];
   const t=new Date(); t.setHours(0,0,0,0);
-  for(let i=range-1;i>=0;i--){const d=new Date(t);d.setDate(t.getDate()-i);kcalDates.push(d.toISOString().slice(0,10));}
+  for(let i=range-1;i>=0;i--){const d=new Date(t);d.setDate(t.getDate()-i);kcalDates.push(localISO(d));}
 
   const myFood = allFood.filter(f=>f.dog===currentDog);
   const myHealth = allHealth.filter(h=>h.dog===currentDog && !h._isDailyNote);
@@ -3267,7 +3268,6 @@ async function renderCharts() {
   });
 
   // Walk chart（沒填的日子視為漏記，不列入平均與走向）
-  const localISO = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
   const fromEl=document.getElementById('walkFrom'), toEl=document.getElementById('walkTo');
   if(!toEl.value) toEl.value = localISO(new Date());
   if(!fromEl.value){ const d=new Date(toEl.value+'T00:00:00'); d.setDate(d.getDate()-29); fromEl.value=localISO(d); }
@@ -3320,7 +3320,7 @@ async function renderCharts() {
   const waterRange = parseInt(document.getElementById('waterRange')?.value||30);
   const waterDates = [];
   const wt = new Date(); wt.setHours(0,0,0,0);
-  for(let i=waterRange-1;i>=0;i--){const d=new Date(wt);d.setDate(wt.getDate()-i);waterDates.push(d.toISOString().slice(0,10));}
+  for(let i=waterRange-1;i>=0;i--){const d=new Date(wt);d.setDate(wt.getDate()-i);waterDates.push(localISO(d));}
 
   // Calculate auto water per date from food log
   const autoWaterByDate={}, manualWaterByDate={};
@@ -3422,7 +3422,7 @@ async function renderCharts() {
   const weekStarts=[];
   for(let w=actWeeks-1;w>=0;w--){
     const d=new Date(now2); d.setDate(d.getDate()-d.getDay()+1-w*7);
-    weekStarts.push(d.toISOString().slice(0,10));
+    weekStarts.push(localISO(d));
     weekLabels.push(`${d.getMonth()+1}/${d.getDate()}`);
   }
   ACTIVITY_TYPES.forEach(at => {
@@ -3452,7 +3452,7 @@ async function renderCharts() {
   // Activity vs health chart
   const ahRange=parseInt(document.getElementById('actHealthRange')?.value||60);
   const ahDates=[];
-  for(let i=ahRange-1;i>=0;i--){const d=new Date(now2);d.setDate(d.getDate()-i);ahDates.push(d.toISOString().slice(0,10));}
+  for(let i=ahRange-1;i>=0;i--){const d=new Date(now2);d.setDate(d.getDate()-i);ahDates.push(localISO(d));}
   const myHealth2=allHealth.filter(h=>h.dog===currentDog);
   const ahData=ahDates.map(d=>({
     hasAct: !!(actByDate[d]&&(actByDate[d].types||[]).length>0),
@@ -3488,7 +3488,7 @@ async function renderCharts() {
   // ── Trip analysis ──
   const tripRange = parseInt(document.getElementById('tripAnalysisRange')?.value||90);
   const tripDates2 = new Set();
-  for(let i=tripRange-1;i>=0;i--){const d=new Date(now2);d.setDate(d.getDate()-i);tripDates2.add(d.toISOString().slice(0,10));}
+  for(let i=tripRange-1;i>=0;i--){const d=new Date(now2);d.setDate(d.getDate()-i);tripDates2.add(localISO(d));}
   const allTrips2 = (await dbAll('trip_log')).filter(t=>t.dog===currentDog && (tripDates2.has(t.date) || (t.dateEnd && [...tripDates2].some(d=>d>=t.date&&d<=t.dateEnd))));
   const myHealth3 = allHealth.filter(h=>h.dog===currentDog);
   const TRIP_TYPE_LABEL2 = {short:'短程外出',daytrip:'一日遊',overnight:'過夜露營',multiday:'多日旅行'};
@@ -4482,7 +4482,7 @@ function openCopyMeals() {
   // Default: copy from today to tomorrow
   const tomorrow = new Date(dateStr + 'T00:00:00');
   tomorrow.setDate(tomorrow.getDate() + 1);
-  const tomorrowStr = tomorrow.toISOString().slice(0,10);
+  const tomorrowStr = localISO(tomorrow);
 
   document.getElementById('copyFromDate').value = dateStr;
   document.getElementById('copyToDate').value = tomorrowStr;
