@@ -1881,10 +1881,8 @@ async function renderToday() {
   PSOAS_MOVES.forEach(m => { const el = document.getElementById('psoas-'+m.key); if (el) el.checked = psoasMoves.includes(m.key); });
   // Restore saved custom activities and their checked state
   renderCustomActTags(todayAct?.custom_checked || []);
-  if (todayAct?.custom) {
-    const customEl = document.getElementById('activityCustom');
-    if (customEl) customEl.value = todayAct.custom;
-  }
+  const customEl = document.getElementById('activityCustom');
+  if (customEl) customEl.value = todayAct?.custom || '';
 
   // Activity stat card
   const actCountEl = document.getElementById('todayActCount');
@@ -2464,6 +2462,13 @@ async function saveActivities() {
     actListEl.textContent = '尚無紀錄';
   }
 }
+
+// 活動一有變動就自動儲存，避免其他按鈕重新整理畫面時被清掉
+let _actSaveQueue = Promise.resolve();
+document.addEventListener('change', e => {
+  if (!e.target.closest?.('[id^="chk-"], #psoasMovesWrap, #customActTags, #activityCustom')) return;
+  _actSaveQueue = _actSaveQueue.then(saveActivities).catch(err => alert('活動儲存失敗：' + err.message));
+});
 
 async function renderActivityLog() {
   const [walks, acts, trips] = await Promise.all([dbAll('walk_log'), dbAll('activity_log'), dbAll('trip_log')]);
